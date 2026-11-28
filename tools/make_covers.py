@@ -18,6 +18,7 @@ SEEN = json.dumps({k: 1 for k in ["moving", "bounce", "glue", "ice", "portal", "
 # ---- the chosen shot (tune here) ----
 COVER = {"level": 180, "fall_ms": 1500, "tilt": 0.45, "zoom": 1.45}  # underwater world: portal, spikes, gem, bubbles
 SIZES = {"landscape": (1920, 1080), "portrait": (800, 1200), "square": (800, 800)}
+# CrazyGames puts "NEW" / "HOT" badges in the top-left corner (the portal's "label zone"): keep the title out of it
 
 INIT = ("localStorage.clear();localStorage.setItem('ws_seen'," + json.dumps(SEEN) + ");"
         "localStorage.setItem('ws_econ',JSON.stringify({wallet:0,gift:{last:new Date().toLocaleDateString('sv'),step:1}}));"
@@ -82,11 +83,11 @@ def main():
             shot(pg, SIZES["landscape"], L, F, T, dx=330, dy=0, path=OUT / f"cover-landscape-1920x1080{a.tag}.png", zoom=Z * 1.3,
                  title="left:6%;top:50%;transform:translateY(-50%);font-size:170px;--k:14px;--d:10px")
             # portrait: title on top, world below
-            shot(pg, SIZES["portrait"], L, F, T, dx=0, dy=150, path=OUT / f"cover-portrait-800x1200{a.tag}.png", zoom=Z,
-                 title="left:50%;top:5%;transform:translateX(-50%);font-size:128px;--k:11px;--d:8px")
+            shot(pg, SIZES["portrait"], L, F, T, dx=0, dy=190, path=OUT / f"cover-portrait-800x1200{a.tag}.png", zoom=Z,
+                 title="left:50%;top:12%;transform:translateX(-50%);font-size:128px;--k:11px;--d:8px")
             # square: title on top, world below, a little smaller
-            shot(pg, SIZES["square"], L, F, T, dx=0, dy=120, path=OUT / f"cover-square-800x800{a.tag}.png", zoom=Z,
-                 title="left:50%;top:4%;transform:translateX(-50%);font-size:104px;--k:9px;--d:7px")
+            shot(pg, SIZES["square"], L, F, T, dx=0, dy=-110, path=OUT / f"cover-square-800x800{a.tag}.png", zoom=Z,
+                 title="left:50%;bottom:5%;transform:translateX(-50%);font-size:104px;--k:9px;--d:7px")
             print("covers:", OUT)
         b.close()
 
