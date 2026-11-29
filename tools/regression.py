@@ -156,9 +156,17 @@ def suite(b):
     check("online: real Firebase list loads", "Loading" not in t and "Can't reach" not in t and pg.locator("#onTabs button").count() == 4, t[:60])
     pg.close()
 
+    # ---- v0.49: desktop home layout ----
+    for (w, h, want) in [(1280, 720, True), (800, 450, True), (390, 844, False)]:
+        pg = fresh(ctx); pg.set_viewport_size({"width": w, "height": h}); pg.wait_for_timeout(200)
+        got = pg.evaluate("[document.getElementById('scrHome').classList.contains('wide'), document.getElementById('scrHome').scrollHeight <= document.getElementById('scrHome').clientHeight + 2]")
+        check(f"home {w}x{h}: {'two columns' if want else 'one column'}, fits", got == [want, True], got)
+        pg.close()
+
     # ---- shop + skins ----
     pg = fresh(ctx, econ={"wallet": 1000})
     pg.click("#bShop"); pg.wait_for_timeout(200)
+    check("shop: the Skins button opens a filled shop", pg.evaluate("document.querySelectorAll('#skinGrid button').length") > 10)  # v0.49: it opened empty
     pg.evaluate("openShop('flag')"); pg.locator("#skinGrid button", has_text="Japan").click(); pg.click("#bConfirmYes"); pg.wait_for_timeout(150)
     check("shop: buy + equip a flag", pg.evaluate("econ.skin === 'f_japan' && econ.wallet === 850"))
     check("shop: 110 skins, 53 looks", pg.evaluate("SKINS.length") == 110 and pg.evaluate("Object.keys(THEMES).length") == 53)
@@ -182,7 +190,10 @@ def suite(b):
         pg = fresh(c2)
         m = pg.evaluate("""(() => { const e = document.getElementById('scrHome'), o = document.querySelector('.wslide.on .orb').getBoundingClientRect(), p = document.getElementById('bContinue').getBoundingClientRect(),
           d = document.getElementById('bDaily').getBoundingClientRect(), g = document.getElementById('bGift').getBoundingClientRect();
-          return [e.scrollHeight - e.clientHeight, Math.round(o.left + o.width / 2 - (p.left + p.width / 2)), Math.round(g.left - d.right)]; })()""")
+          const hw = document.querySelector('#scrHome .hworld').getBoundingClientRect(), wide = e.classList.contains('wide');
+          // one column: the world sits over PLAY; desktop two-column (v0.49): the world is centred in its own column
+          const off = wide ? o.left + o.width / 2 - (hw.left + hw.width / 2) : o.left + o.width / 2 - (p.left + p.width / 2);
+          return [e.scrollHeight - e.clientHeight, Math.round(off), Math.round(g.left - d.right)]; })()""")
         check(f"home {w}x{h}: fits, world centred, gap ≥ 10px", m[0] <= 0 and abs(m[1]) <= 1 and m[2] >= 10, m)
         c2.close()
 

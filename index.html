@@ -388,6 +388,22 @@
   /* Home buttons: one gap everywhere. Side by side = --g; between rows = --g plus the 3D shadow under the row above,
      so the space you see is the same both ways. It does not shrink with the menu scale (min 10px). */
   #scrHome{--g:clamp(10px, calc(0.9vh + 5px), 16px)}
+  /* v0.49 desktop / widescreen home: two columns. Left: the stacked logo (tilted SHIFTER) over PLAY and the buttons.
+     Right: the world selector, big. Phones and tall screens keep the one-column layout above. */
+  #scrHome.wide{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);grid-template-rows:auto 1fr auto auto auto;
+    grid-template-areas:"top top" "left world" "help help" "ver ver";column-gap:4vw;align-items:center;justify-items:center;
+    width:100%;max-width:calc(1240px * var(--s));margin:0 auto;padding-left:3vw;padding-right:3vw;box-sizing:border-box}
+  #scrHome.wide > *{max-width:none}
+  #scrHome.wide .mtop{grid-area:top;width:100%}
+  #scrHome.wide .logo{grid-area:left;align-self:start;margin-top:calc(4vh * var(--s));font-size:calc(74px * var(--s))}
+  #scrHome.wide .hplay{grid-area:left;align-self:end;margin:0 0 calc(3vh * var(--s));padding-top:0;width:100%;max-width:calc(460px * var(--s))}
+  #scrHome.wide .hworld{grid-area:world;margin-top:0;align-self:center;width:100%;max-width:calc(680px * var(--s))}
+  #scrHome.wide .orb{width:min(100%,calc(400px * var(--s)),56vh)}
+  #scrHome.wide .wname{font-size:calc(19px * var(--s))}
+  #scrHome.wide .psub{font-size:calc(15px * var(--s))}
+  #scrHome.wide .help{grid-area:help;margin-top:calc(8px * var(--s))}
+  #scrHome.wide .ver{grid-area:ver}
+  #scrHome.wide .mtop .icon{width:max(40px,calc(46px * var(--s)));height:max(40px,calc(46px * var(--s)));min-height:0;padding:0}
   #scrHome .hplay .rowon, #scrHome .hplay .row3{margin-top:calc(var(--g) + 6px);gap:var(--g)}
   #scrHome .hplay .row3 .badge{top:-11px}
   #hint{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 14px);left:0;right:0;text-align:center;opacity:.8;pointer-events:none;font-size:14px;padding:0 calc(env(safe-area-inset-right) + 24px) 0 calc(env(safe-area-inset-left) + 24px);text-shadow:0 1px 3px #000;transition:opacity .6s}
@@ -434,7 +450,7 @@
       <button id="bBuild" class="b3d teal"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5l3 3M4 20l1-4L16 5a2.1 2.1 0 0 1 3 3L8 19z"></path></svg><span>Build</span></button>
     </div></div>
     <p class="help" id="helpText"></p>
-    <p class="ver" id="ver">prototype v0.48</p>
+    <p class="ver" id="ver">prototype v0.49</p>
   </section>
   <section class="mscr" id="scrBuild">
     <div class="prow"><button class="icon" id="bBuildBack" aria-label="Back"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg></button>
@@ -637,6 +653,7 @@ const DIAL_MIN_R = 70;    // px: drag turns the world like a dial around the scr
 const SUBSTEPS = 5;
 const START_FREEZE = 0.6; // seconds of "Ready…" before the player may drop the ball
 const SFX_VOLUME = 0.5;   // master volume 0..1
+const OUTPUT_GAIN = 4;    // v0.49: +12 dB after the mix (music sat at about -39 dBFS, far too quiet); a limiter after it stops any clipping
 const THUD_MIN_SPEED = 120; // impact speed below which wall hits are silent
 const MUSIC_VOLUME = 0.6; // background music level, relative to the master volume
 const GUIDE_LEVELS = 5;   // dotted "where you'll fall" preview on the first N levels
@@ -1583,7 +1600,6 @@ const RUN = [
   ["room", 897, 0.06, 4, [-255, -33]],
   ["room", 929, 0.07, 4, [-111, 58]],
   ["tower", 786, 0.05, 9, [-112, -143]],
-  "Slider",
   ["room", 2094, 0.01, 4, [14, 102]],
   ["room", 2835, 0.01, 5, [114, -110]],
   ["room", 382, 0.14, 5, [-74, 13]],
@@ -1595,6 +1611,7 @@ const RUN = [
   ["room", 1505, 0.08, 9, [69, -142]],
   "Upside Down",
   ["room", 257, 0.1, 5, [281, 123]],
+  "Slider", // v0.49: moved from 8 to 19. It was the first spike level AND twice as hard as its neighbours (bot difficulty 1.30 vs ~0.5); level 11 now introduces moving spikes gently
   ["room", 1076, 0.03, 4, [51, 31]],
   ["tower", 252, 0.02, 18, [2, -344]],
   ["room", 624, 0.03, 5, [31, 86]],
@@ -2138,7 +2155,11 @@ const Sfx = (() => {
       if (!AC) return;
       ac = new AC();
       master = ac.createGain(); master.gain.value = muted ? 0 : SFX_VOLUME;
-      out = ac.createGain(); out.gain.value = platformMuted ? 0 : 1; master.connect(out); out.connect(ac.destination); // out: the portal's mute, above our own toggles
+      out = ac.createGain(); out.gain.value = platformMuted ? 0 : 1; // out: the portal's mute, above our own toggles
+      const boost = ac.createGain(); boost.gain.value = OUTPUT_GAIN;
+      const lim = ac.createDynamicsCompressor(); // a limiter: loud moments (win + stars + gem) get squeezed, never clipped
+      lim.threshold.value = -6; lim.knee.value = 4; lim.ratio.value = 20; lim.attack.value = 0.002; lim.release.value = 0.2;
+      master.connect(boost); boost.connect(lim); lim.connect(out); out.connect(ac.destination);
       noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
       const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
       musicBus = ac.createGain(); musicBus.gain.value = musicOn ? MUSIC_VOLUME : 0;
@@ -2326,8 +2347,8 @@ const Sfx = (() => {
       [4186, 3136, 3520, 2637, 3136, 2349, 2637, 2093, 3136, 4186].forEach((f, i) => tone(f, 0.13, { vol: 0.032, delay: 0.45 + i * 0.055 }));
     },
     splash(v = 0.5) {
-      noise(0.3, { vol: 0.08 + 0.12 * v, freq: 1400, slide: 0.35 }); tone(320, 0.18, { vol: 0.05, slide: 0.5 });
-      [0.06, 0.13, 0.2].forEach((d, i) => tone(500 + i * 180 + Math.random() * 120, 0.07, { vol: 0.04, slide: 1.8, delay: d })); // bubbles
+      noise(0.3, { vol: 0.2 + 0.3 * v, freq: 1400, slide: 0.35 }); tone(320, 0.18, { vol: 0.12, slide: 0.5 }); // v0.49: x2.5, it was 11 dB under the rest
+      [0.06, 0.13, 0.2].forEach((d, i) => tone(500 + i * 180 + Math.random() * 120, 0.07, { vol: 0.1, slide: 1.8, delay: d })); // bubbles
     },
     rocket() { tone(500, 0.4, { type: "sine", vol: 0.025, slide: 2.6 }); noise(0.35, { vol: 0.025, freq: 3000, type: "highpass" }); },
     pop() {
@@ -2527,8 +2548,12 @@ if (!progress) { // one-time migration from v0.8 and earlier, which keyed stars 
 let lowFx = false; // set by watchFrameRate() on phones that can't keep up
 let lightUi = false; // a light level look (Candy, Paper): dark HUD text
 function homeScale() { // menu size follows the screen height (1 on a ~400x820 phone); narrow screens cap it by width
-  const w = window.innerWidth, h = window.innerHeight, sc = Math.min(h / 940, w / 380);
-  const el = document.getElementById("scrHome"); if (el) el.style.setProperty("--s", Math.max(0.5, Math.min(1.6, sc)).toFixed(3));
+  const w = window.innerWidth, h = window.innerHeight, el = document.getElementById("scrHome"); if (!el) return;
+  // v0.49 desktop: on wide screens the home is two columns (logo + buttons left, a big world selector right)
+  const wide = w >= 760 && w / h >= 1.3 && h >= 380; // 800x450 is CrazyGames' small embed
+  el.classList.toggle("wide", wide);
+  const sc = wide ? Math.min(h / 700, w / 1150) : Math.min(h / 940, w / 380);
+  el.style.setProperty("--s", Math.max(0.5, Math.min(1.6, sc)).toFixed(3));
 }
 function resize() {
   homeScale();
@@ -2896,7 +2921,8 @@ function bumpStreak() {
 // ---- shop ----
 let shopTab = "color";
 function openShop(tab) {
-  if (tab) shopTab = tab;
+  if (typeof tab === "string") shopTab = tab; // v0.49 fix: a button's click event used to arrive here as the tab, and the shop opened empty
+  if (typeof shopTab !== "string" || ![...SKIN_CATS.map(c => c[0]), "looks"].includes(shopTab)) shopTab = SKIN_CATS[0][0];
   document.getElementById("shopWallet").textContent = `You have ${econ.wallet} ◆`;
   // tabs: four kinds of ball skins + level looks, with how many you own of each
   const tabs = document.getElementById("shopTabs"); tabs.innerHTML = "";
@@ -5238,10 +5264,22 @@ function frame(now) {
     dt *= sc;
   }
   if (editing) { renderEditor(now); requestAnimationFrame(frame); return; }
-  if (level) update(dt);
+  if (!level) { render(now); requestAnimationFrame(frame); return; }
+  // v0.49: fixed physics step. The game always simulates exactly PHYS_DT steps (the same steps the level bot
+  // verified every level with), whatever the screen's refresh rate (30, 60, 120, 144 Hz...), and the picture
+  // is blended between the last two steps so fast screens stay smooth. CrazyGames: "consistent physics".
+  physAcc = Math.min(physAcc + dt, PHYS_DT * 4);
+  while (physAcc >= PHYS_DT - 1e-7) { physPrev = physSnap(); update(PHYS_DT); physAcc = Math.max(0, physAcc - PHYS_DT); } // 1e-7: two 1/120 s frames must make one step
+  const cur = physSnap(), k = physAcc / PHYS_DT, p0 = physPrev;
+  const smooth = p0 && Math.hypot(cur.bx - p0.bx, cur.by - p0.by) < 120 && Math.abs(cur.a - p0.a) < 1; // not across a respawn / portal / new level
+  if (smooth) { ball.x = p0.bx + (cur.bx - p0.bx) * k; ball.y = p0.by + (cur.by - p0.by) * k; angle = p0.a + (cur.a - p0.a) * k; cam.x = p0.cx + (cur.cx - p0.cx) * k; cam.y = p0.cy + (cur.cy - p0.cy) * k; }
   render(now);
+  if (smooth) { ball.x = cur.bx; ball.y = cur.by; angle = cur.a; cam.x = cur.cx; cam.y = cur.cy; }
   requestAnimationFrame(frame);
 }
+const PHYS_DT = 1 / 60;
+let physAcc = 0, physPrev = null;
+const physSnap = () => ({ bx: ball.x, by: ball.y, a: angle, cx: cam.x, cy: cam.y });
 buildMenu();
 const linkLevel = parseInt(new URLSearchParams(location.search).get("level"), 10);
 const linkDaily = new URLSearchParams(location.search).has("daily");
