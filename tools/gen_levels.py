@@ -111,9 +111,9 @@ def build(total):
     # only levels without it can be placed. At every slot the easiest eligible level goes next.
     unlock = {m: round(pos * total / 500) for m, pos in UNLOCK.items()}
     pinned = {unlock[m]: intro for m, intro in INTRO.items()}
-    pool = [e for e in entries if e[1] not in ("Steer the Fall", "World's End") and e[1] not in INTRO.values()]
+    pool = [e for e in entries if e[1] not in ("First Turn", "World's End") and e[1] not in INTRO.values()]
     byname = {e[1]: e for e in entries}
-    order = [byname["Steer the Fall"]]
+    order = [byname["First Turn"]]
     while len(order) < total - 1:
         pos = len(order) + 1
         if pos in pinned:

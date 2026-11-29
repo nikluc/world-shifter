@@ -392,6 +392,7 @@
   #scrHome .hplay .row3 .badge{top:-11px}
   #hint{position:fixed;bottom:calc(env(safe-area-inset-bottom) + 14px);left:0;right:0;text-align:center;opacity:.8;pointer-events:none;font-size:14px;padding:0 calc(env(safe-area-inset-right) + 24px) 0 calc(env(safe-area-inset-left) + 24px);text-shadow:0 1px 3px #000;transition:opacity .6s}
   #snapBtns.show ~ #hint, body.snap #hint{padding:0 110px}
+@media (min-width:900px) and (min-height:600px){ .info b{font-size:22px} .info span{font-size:16px;padding:1px 12px} #hint{font-size:16px} }
 .legal{font-size:12px;line-height:1.45;opacity:.65;text-align:center;margin:12px 14px 0}.legal a{color:inherit;text-decoration:underline}
   /* short landscape phones: tighter panels */
   @media (max-height:500px){ .panel{padding:14px} .panel h1{font-size:21px} .grid{grid-template-columns:repeat(10,1fr)} .grid button{min-height:44px;font-size:15px} .pages{grid-template-columns:repeat(10,1fr)} #hint{font-size:12px} }
@@ -433,7 +434,7 @@
       <button id="bBuild" class="b3d teal"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 6.5l3 3M4 20l1-4L16 5a2.1 2.1 0 0 1 3 3L8 19z"></path></svg><span>Build</span></button>
     </div></div>
     <p class="help" id="helpText"></p>
-    <p class="ver" id="ver">prototype v0.47</p>
+    <p class="ver" id="ver">prototype v0.48</p>
   </section>
   <section class="mscr" id="scrBuild">
     <div class="prow"><button class="icon" id="bBuildBack" aria-label="Back"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"></path></svg></button>
@@ -687,12 +688,20 @@ const HAND_LEVELS = [
 
 
   // ── 1–10 ──────────────────────────────────────────────────
-  { name: "Steer the Fall", cam: "follow", view: 820, bounds: 650, start: [0, -250], par: [4, 8],
-    hint: "Drag or draw circles (or ← →) to rotate the world. Miss the spikes, land on the green pad.",
+  // v0.48 onboarding: a closed box where nothing can go wrong. The ball rests in the middle of the floor with a
+  // green pad on BOTH sides (and both side walls are pads too): whichever way a new player turns, and however
+  // far, the ball rolls home. The gem on the right is a free first reward. (Replaces "Steer the Fall", which
+  // dropped new players straight onto spikes: CrazyGames review, 2026-11-29.)
+  { name: "First Turn", cam: "fixed", view: 640, start: [0, 136], par: [3, 6],
+    hint: "Turn the world and the ball rolls downhill. Reach a green pad.",
     objs: [
-      { x: 0, y: 200, w: 140, h: 24, t: "spike" },
-      { x: 190, y: 200, w: 160, h: 24, t: "goal" },
-      { x: 18, y: -31, w: 26, h: 26, t: "gem" },
+      { x: 0, y: -162, w: 568, h: 24, t: "wall" },
+      { x: -272, y: 0, w: 24, h: 348, t: "goal" },
+      { x: 272, y: 0, w: 24, h: 348, t: "goal" },
+      { x: 0, y: 162, w: 160, h: 24, t: "wall" },
+      { x: -170, y: 162, w: 180, h: 24, t: "goal" },
+      { x: 170, y: 162, w: 180, h: 24, t: "goal" },
+      { x: 100, y: 134, w: 26, h: 26, t: "gem" },
     ] },
   { name: "Over the Wall", cam: "fixed", view: 720, start: [-150, 234], par: [7, 14],
     hint: "Turn the whole box to roll the ball over the wall.",
@@ -1567,7 +1576,7 @@ function genLevel(spec) {
 // The run: hand-made levels by name, generated ones as recipes. Written by tools/gen_levels.py;
 // null = just the hand-made levels in their own order.
 const RUN = [
-  "Steer the Fall",
+  "First Turn",
   ["room", 725, 0.05, 4, [213, -10]],
   ["room", 973, 0.05, 4, [28, -32]],
   "Over the Wall",
@@ -2115,7 +2124,7 @@ function dailyLevel(d) {
   L.name = `Daily ${d}`; L.hint = "Today's daily challenge: the same level for everyone. Beat your friends' time.";
   return L;
 }
-document.getElementById("ver").textContent += ` · ${LEVELS.length} levels`;
+document.getElementById("ver").textContent = document.getElementById("ver").textContent.replace("prototype ", "") + ` · ${LEVELS.length} levels`; // markup keeps "prototype v" for checkForUpdate
 
 // ---------- Sound (synthesized with Web Audio — no files) ----------
 const Sfx = (() => {
@@ -2993,11 +3002,31 @@ function maybeCard() {
   const k = Object.keys(CARDS).find(m => has[m] && !seen[m]);
   if (!k) return;
   seen[k] = true; try { localStorage.setItem("ws_seen", JSON.stringify(seen)); } catch (e) {}
-  const c = CARDS[k];
-  document.getElementById("cardIcon").textContent = c.icon;
-  document.getElementById("cardTitle").textContent = c.title;
-  document.getElementById("cardText").textContent = c.text;
-  state = "paused"; show("card");
+  tip = { ...CARDS[k], t: TIP_T }; // v0.48: a tip at the top while you play, not a pop-up that stops the game
+}
+const TIP_T = 6; // seconds a tip stays once the ball is moving (it waits while the ball is held)
+let tip = null;
+function drawTip(dt) {
+  if (!tip) return;
+  if (!waiting && state === "play") tip.t -= dt;
+  if (tip.t <= 0) { tip = null; return; }
+  const a = Math.min(1, tip.t / 0.6);
+  ctx.save(); ctx.globalAlpha = a; ctx.textAlign = "center";
+  const side = (W - Math.min(W, H)) / 2 >= 260; // widescreen: the margin left of the level is free
+  const maxW = side ? Math.min(360, (W - Math.min(W, H)) / 2 - 30) : Math.min(W - 40, 560), cx0 = side ? (W - Math.min(W, H)) / 4 : W / 2;
+  const y0 = side ? H * 0.3 : Math.max(118, H * 0.13) + (banner ? 84 : 0) - 34;
+  ctx.font = "600 17px 'Baloo 2', system-ui";
+  const words = tip.text.split(" "), lines = []; let line = "";
+  for (const w of words) { const tl = line ? line + " " + w : w; if (ctx.measureText(tl).width > maxW - 40 && line) { lines.push(line); line = w; } else line = tl; }
+  lines.push(line);
+  const h = 50 + lines.length * 22;
+  ctx.fillStyle = lightUi ? "rgba(255,255,255,0.88)" : "rgba(10,10,22,0.78)";
+  ctx.beginPath(); ctx.roundRect ? ctx.roundRect(cx0 - maxW / 2, y0, maxW, h, 16) : ctx.rect(cx0 - maxW / 2, y0, maxW, h); ctx.fill();
+  ctx.fillStyle = lightUi ? "#2b2622" : "#fff"; ctx.font = "800 22px 'Baloo 2', system-ui";
+  ctx.fillText(`${tip.icon}  ${tip.title}`, cx0, y0 + 32);
+  ctx.font = "600 17px 'Baloo 2', system-ui"; ctx.fillStyle = lightUi ? "rgba(43,38,34,0.85)" : "rgba(255,255,255,0.85)";
+  lines.forEach((l, i) => ctx.fillText(l, cx0, y0 + 56 + i * 22));
+  ctx.restore();
 }
 // level 1, first time: an animated finger drawing a circle until the player turns the world
 function tutorialOn() { return levelIdx === 0 && !progress[level.name] && !(stats[level.name] && stats[level.name].wins) && Math.abs(angle) < 0.35 && state === "play"; }
@@ -3010,8 +3039,48 @@ function drawTutorial(now) {
   const fx = cx + Math.cos(a) * r, fy = cy + Math.sin(a) * r;
   ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.shadowColor = "#fff"; ctx.shadowBlur = 16;
   ctx.beginPath(); ctx.arc(fx, fy, 16, 0, Math.PI * 2); ctx.fill();
-  ctx.shadowBlur = 0; ctx.font = "bold 18px system-ui"; ctx.textAlign = "center"; ctx.fillStyle = "rgba(255,255,255,0.9)";
-  ctx.fillText(COARSE ? "Draw a circle to turn the world" : "Drag in a circle (or ← →) to turn the world", W / 2, Math.max(110, cy - r - 30));
+  ctx.shadowBlur = 0; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  const ty = Math.max(120, cy - r - 46);
+  ctx.font = "800 30px 'Baloo 2', system-ui"; ctx.lineWidth = 6; ctx.strokeStyle = "rgba(10,10,22,0.7)";
+  const head = "Turn the world";
+  ctx.strokeText(head, W / 2, ty); ctx.fillStyle = "#fff"; ctx.fillText(head, W / 2, ty);
+  if (COARSE) { // touch: the finger above shows it; one short line says it
+    ctx.font = "700 17px 'Baloo 2', system-ui"; ctx.lineWidth = 4;
+    const sub = "draw a circle with your finger", sy = Math.min(H - 140, cy + r + 40);
+    ctx.strokeText(sub, W / 2, sy); ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.fillText(sub, W / 2, sy);
+  }
+  if (!COARSE) { // desktop: the two arrow keys, pressed in turn, plus "or drag the mouse in a circle"
+    const ky = cy + r + 48, on = Math.floor(t / 0.6) % 2;
+    for (const [i, lab] of [[-1, "←"], [1, "→"]]) {
+      const kx = W / 2 + i * 38, down = (i < 0 ? 0 : 1) === on ? 4 : 0;
+      ctx.fillStyle = "rgba(0,0,0,0.45)"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(kx - 26, ky - 16, 52, 48, 10) : ctx.rect(kx - 26, ky - 16, 52, 48); ctx.fill();
+      ctx.fillStyle = down ? "#ffd34d" : "#f3f0ff"; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(kx - 26, ky - 22 + down, 52, 46, 10) : ctx.rect(kx - 26, ky - 22 + down, 52, 46); ctx.fill();
+      ctx.fillStyle = "#1a1030"; ctx.font = "800 28px 'Baloo 2', system-ui"; ctx.fillText(lab, kx, ky + down);
+    }
+    ctx.font = "700 17px 'Baloo 2', system-ui"; ctx.fillStyle = "rgba(255,255,255,0.85)";
+    ctx.fillText("or drag the mouse in a circle", W / 2, ky + 50);
+  }
+  ctx.textBaseline = "alphabetic";
+  ctx.restore();
+}
+// first levels, until beaten once: a pulsing arrow over the green pad
+const MARK_LEVELS = 3;
+function drawGoalMark(now) {
+  if (levelIdx >= MARK_LEVELS || levelOverride || progress[level.name] || state !== "play") return;
+  const goals = level.objs.filter(o => o.t === "goal" && o.w >= o.h);
+  for (const g of goals.length ? goals : level.objs.filter(o => o.t === "goal")) markGoal(g, now);
+}
+function markGoal(g, now) {
+  const [gx, gy] = worldToScreen(g.x, g.y), t = now / 1000, bob = Math.sin(t * 5) * 6;
+  ctx.save(); ctx.textAlign = "center";
+  const ay = gy - 44 + bob;
+  ctx.fillStyle = "#4fe39a"; ctx.strokeStyle = "rgba(10,10,22,0.7)"; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(gx - 16, ay - 18); ctx.lineTo(gx + 16, ay - 18); ctx.lineTo(gx, ay); ctx.closePath(); ctx.stroke(); ctx.fill();
+  ctx.font = "800 20px 'Baloo 2', system-ui"; ctx.lineWidth = 5; ctx.strokeText("Land here", gx, ay - 26); ctx.fillText("Land here", gx, ay - 26);
+  ctx.globalAlpha = 0.5 + 0.4 * Math.sin(t * 5); ctx.strokeStyle = "#4fe39a"; ctx.lineWidth = 3;
+  const sc = Math.min(W, H) / level.view;
+  ctx.translate(gx, gy); ctx.rotate(angle + (g.a || 0) * Math.PI / 180);
+  ctx.strokeRect(-g.w * sc / 2 - 6, -g.h * sc / 2 - 6, g.w * sc + 12, g.h * sc + 12);
   ctx.restore();
 }
 function drawBanner(dt) {
@@ -3617,9 +3686,11 @@ function render(now) {
 
   if (state === "dead") { ctx.fillStyle = `rgba(255,40,70,${Math.min(0.35, deadT * 0.5)})`; ctx.fillRect(0, 0, W, H); }
   if (landFx && landFx.t < 0.3) { ctx.fillStyle = `rgba(255,255,240,${0.45 * (1 - landFx.t / 0.3)})`; ctx.fillRect(0, 0, W, H); } // landing flash
+  drawGoalMark(now);
   if (tutorialOn()) drawTutorial(now);
   drawBanner(1 / 60);
-  if (state === "play" && (freeze > 0 || waiting)) {
+  drawTip(1 / 60);
+  if (state === "play" && (freeze > 0 || waiting) && !tutorialOn()) {
     // in 90° mode the pill sits between the ⟲ ⟳ buttons, so narrow screens get the short text
     const between = snapMode && H >= 500, txt = freeze > 0 ? "Ready…" : between && W < 480 ? "Tap to drop" : COARSE ? "Tap or turn to drop" : "Click, turn or press Space to drop";
     const a = freeze > 0 ? 0.75 : 0.6 + 0.3 * Math.sin(now / 220);
@@ -4055,7 +4126,8 @@ const THEMES = {
 Object.assign(THEMES, MORE_LOOKS); // 47 more looks for the shop (any time, ECON.lookPrice)
 const WORLD_THEME = ["neon", "candy", "blueprint", "paper", "arcade", "neon", "volcano", "blueprint", "neon", "paper"];
 const themeForLevel = i => WORLD_THEME[Math.floor(i / 50) % WORLD_THEME.length]; // the look changes every ~50 levels
-const worldThemeId = k => WORLD_PHYS[k] ? PHYS_KINDS[WORLD_PHYS[k][0]].look : themeForLevel(worldStart(k)); // special worlds have their own look
+const EARLY_LOOKS = ["l_galaxy", "l_sunsetvalley", "l_glaciernight", "l_dusk"]; // v0.48: worlds 1-4 get colourful looks (first impressions), all with green pads
+const worldThemeId = k => WORLD_PHYS[k] ? PHYS_KINDS[WORLD_PHYS[k][0]].look : k < EARLY_LOOKS.length ? EARLY_LOOKS[k] : themeForLevel(worldStart(k)); // special worlds have their own look
 function themeNow() {
   const pick = typeof econ !== "undefined" && econ.theme && econ.theme !== "auto" ? econ.theme : null;
   const id = pick || (levelOverride || editing ? "neon" : worldThemeId(worldIdx(levelIdx || 0)));

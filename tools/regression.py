@@ -63,11 +63,21 @@ def suite(b):
     pg.wait_for_timeout(2600)
     check("win: popup + 3 stars saved + landing fx", pg.evaluate("isShown('win') && progress[LEVELS[1].name] === 3 && document.querySelectorAll('#winStars i.on').length === 3"))
     # ---- death: shards, quip, slow-mo, retry ----
-    pg.evaluate("hide('win'); loadLevel(0);" + GO + "const s = level.objs.find(o => o.t === 'spike'); ball.x = s.x; ball.y = s.y;")
+    pg.evaluate("hide('win'); loadLevel(LEVELS.findIndex(l => l.objs.some(o => o.t === 'spike')));" + GO + "const s = level.objs.find(o => o.t === 'spike'); ball.x = s.x; ball.y = s.y;")  # level 1 has no spikes since v0.48
     pg.wait_for_timeout(150)
     check("death: shards + quip + slow-mo", pg.evaluate("state === 'dead' && particles.some(p => p.shard) && floaters.length > 0 && !!slowmo"))
     pg.wait_for_timeout(1500)
     check("death: retry after slow-mo", pg.evaluate("state === 'play' && deaths.n === 1"))
+    # ---- v0.48 onboarding: level 1 cannot be lost, tips do not pause the game ----
+    res = pg.evaluate("""(() => { window.__botQuiet = true; const out = [];
+      for (const d of [-1, 1]) for (const hold of [0.2, 1, 10]) {
+        loadLevel(0); freeze = 0; waiting = false; angVel = 0; let t = 0;
+        while (t < 12 && state === 'play') { keys.left = d < 0 && t < hold; keys.right = d > 0 && t < hold; update(1/60); t += 1/60; }
+        keys.left = keys.right = false; out.push(state); }
+      return out; })()""")
+    check("onboarding: level 1 is won whatever you hold", all(x == "won" for x in res), res)
+    pg.evaluate("hide('win'); window.__botQuiet = false; seen = {}; loadLevel(1)")
+    check("onboarding: a new mechanic shows a tip, not a pause", pg.evaluate("!!tip && state === 'play' && !isShown('card')"))
 
     # ---- gem: collected, flies to HUD, fireworks, paid on win ----
     w0 = pg.evaluate("econ.wallet")
